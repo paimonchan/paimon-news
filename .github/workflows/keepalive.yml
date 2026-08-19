@@ -9,4 +9,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          curl -s "${{ secrets.BASE_URL }}/api/health" --max-time 10
+          curl -sf --retry 2 --retry-all-errors "${{ secrets.BASE_URL }}/api/health" --max-time 45
