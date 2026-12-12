@@ -65,17 +65,26 @@ function sql2pg(sql: string, params: unknown[]): { text: string; values: unknown
 }
 
 export function makePgQueryable(pool: Pool): Queryable {
+  // Saat satu `query()` berisi BANYAK statement (mis. blok migrasi), node-pg
+  // mengembalikan ARRAY hasil, bukan satu objek. Ambil hasil terakhir agar
+  // `result.rows` tidak undefined (dulu: TypeError "reading 'length'").
+  const pick = (result: unknown) =>
+    (Array.isArray(result) ? result[result.length - 1] : result) as {
+      rows?: Record<string, unknown>[];
+      rowCount?: number | null;
+    };
+
   return {
     async all<T>(sql: string, ...params: unknown[]): Promise<T[]> {
       const { text, values } = sql2pg(sql, params);
       const result = await pool.query(text, values.length > 0 ? values : undefined);
-      return result.rows as T[];
+      return (pick(result).rows ?? []) as T[];
     },
 
     async get<T>(sql: string, ...params: unknown[]): Promise<T | undefined> {
       const { text, values } = sql2pg(sql, params);
       const result = await pool.query(text, values.length > 0 ? values : undefined);
-      return (result.rows[0] as T | undefined) ?? undefined;
+      return ((pick(result).rows ?? [])[0] as T | undefined) ?? undefined;
     },
 
     async run(sql: string, ...params: unknown[]): Promise<QueryResult> {
@@ -93,11 +102,13 @@ export function makePgQueryable(pool: Pool): Queryable {
       }
 
       const result = await pool.query(queryText, values.length > 0 ? values : undefined);
+      const res = pick(result);
+      const rows = res.rows ?? [];
       const lastInsertRowid =
-        result.rows.length > 0 && "id" in result.rows[0]
-          ? Number(result.rows[0].id)
+        rows.length > 0 && "id" in rows[0]
+          ? Number(rows[0].id)
           : undefined;
-      return { changes: result.rowCount ?? 0, lastInsertRowid };
+      return { changes: res.rowCount ?? 0, lastInsertRowid };
     },
   };
 }
