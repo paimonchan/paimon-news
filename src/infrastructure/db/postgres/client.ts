@@ -14,9 +14,17 @@ export function getPg(): Queryable {
   if (globalForPg.__lensaPg) return globalForPg.__lensaPg;
   const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
-    max: 5,
-    idleTimeoutMillis: 10000,
-    connectionTimeoutMillis: 10000,
+    // Serverless + Supabase Supavisor mode session gampang kena
+    // "(EMAXCONNSESSION) max clients reached" / "Connection terminated due to
+    // connection timeout": tiap instance menahan koneksi, slot pooler (40) habis.
+    // Kecilkan pool & lepas koneksi idle lebih cepat supaya tidak menahan slot.
+    max: 2,
+    idleTimeoutMillis: 5000,
+    connectionTimeoutMillis: 15000,
+  });
+  pool.on("error", (err) => {
+    // Koneksi idle yang dibunuh server tidak boleh menjatuhkan proses.
+    console.error("[pg] pool error:", err.message);
   });
   globalForPg.__lensaPool = pool;
 
