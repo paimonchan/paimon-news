@@ -140,8 +140,16 @@ export async function runPgMigrations(db: Queryable): Promise<void> {
     console.log(`[pg] Migrasi v${SCHEMA_VERSION} (schema awal) diterapkan.`);
   }
 
-  // v4: Full-text search index (Postgres tsvector)
-  if (current < 4) {
+  // v4: Full-text search index (Postgres tsvector).
+  // Self-healing: cek keberadaan kolom search_text langsung, bukan sekadar versi
+  // _migrations. Bug sebelumnya: SCHEMA_SQL bisa mencatat versi 4 di _migrations
+  // tanpa kolom search_text benar-benar dibuat, sehingga blok `current < 4` ini
+  // ter-skip selamanya dan fitur pencarian rusak (column "search_text" does not exist).
+  const hasSearchCol = await db.get<{ ok: number }>(
+    `SELECT 1 AS ok FROM information_schema.columns
+     WHERE table_name = 'stories' AND column_name = 'search_text'`
+  );
+  if (!hasSearchCol) {
     await db.run(`
       ALTER TABLE stories ADD COLUMN IF NOT EXISTS search_text TEXT;
       ALTER TABLE articles ADD COLUMN IF NOT EXISTS search_text TEXT;
